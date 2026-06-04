@@ -1,4 +1,4 @@
-﻿using ConsoleApp5;
+﻿using System.Text;
 
 namespace CSharpLabs
 {
@@ -6,61 +6,58 @@ namespace CSharpLabs
     {
         static void Main(string[] args)
         {
-            Console.WriteLine("Конфигурация вручную через ComputerBuilder:");
-            Computer customPC = new ComputerBuilder()
-                .WithCPU("AMD Ryzen 7 5800X")
-                .WithRAM(32)
-                .WithGPU("NVIDIA RTX 3080")
-                .WithComponent("SSD 1TB")
-                .WithComponent("HDD 2TB")
-                .Build();
-            customPC.Display();
+            var root = new Folder("/");
+            var docs = new Folder("Documents");
+            var photos = new Folder("Photos");
+            var file1 = new File("readme.txt", 100, Encoding.UTF8.GetBytes("Содержимое readme"));
+            var file2 = new File("image.jpg", 2048);
+            var file3 = new File("notes.txt", 50, Encoding.UTF8.GetBytes("Заметки"));
+            docs.Add(file1);
+            photos.Add(file2);
+            root.Add(docs);
+            root.Add(photos);
+            root.Add(file3);
+            Console.WriteLine($"Размер корневой папки: {root.GetSize()} байт\n");
+            IFileSystem localFS = new LocalFileSystemAdapter(root);
+            IFileSystem cloudFS = new CloudStorageAdapter();
+            ((CloudStorageAdapter)cloudFS).WriteFile("/CloudRoot/", null);
+            SyncFacade sync = new SyncFacade(localFS, cloudFS);
+            sync.SyncFolder("/", "/CloudRoot/");
+            Console.WriteLine("\nСодержимое облака после синхронизации:");
+            ListCloudContents(cloudFS, "/CloudRoot/", 0);
+            var backupRoot = new Folder("Backup");
+            IFileSystem backupLocalFS = new LocalFileSystemAdapter(backupRoot);
+            SyncFacade backup = new SyncFacade(cloudFS, backupLocalFS);
+            backup.Backup("/CloudRoot/", "/");
 
-            Console.WriteLine("\nОфисная конфигурация");
-            IComputerFactory officeFactory = new OfficeComputerFactory();
-            Computer officePC = officeFactory.Construct();
-            officePC.Display();
-
-            Console.WriteLine("Игровая конфигураци");
-            Computer gamingPC = new GamingComputerFactory().Construct();
-            gamingPC.Display();
-
-
-            Computer homePrototype = new HomeComputerFactory().Construct();
-            Console.WriteLine("домашний ПК:");
-            homePrototype.Display();
-
-            Computer shallowCopy = homePrototype.ShallowCopy();
-            Computer deepCopy = homePrototype.DeepCopy();
-
-            shallowCopy.AdditionalComponents.Add("USB-хаб (shallow)");
-            deepCopy.AdditionalComponents.Add("Монитор (deep)");
-
-            Console.WriteLine("\nОригинал");
-            homePrototype.Display();
-            Console.WriteLine("shallowCopy");
-            shallowCopy.Display();
-            Console.WriteLine("deepCopy");
-            deepCopy.Display();
-
-
-
-            PrototypeRegistry registry1 = PrototypeRegistry.Instance;
-            PrototypeRegistry registry2 = PrototypeRegistry.Instance;
-
-            Console.WriteLine($"{ReferenceEquals(registry1, registry2)}");
-
-            Computer gamingFromRegistry = registry1.GetPrototype("gaming");
-            gamingFromRegistry.AdditionalComponents.Add("Геймпад");
-            gamingFromRegistry.Display();
-
-            Console.WriteLine("Оригинал");
-            Computer originalGaming = registry1.GetPrototype("gaming");
-            originalGaming.Display();
-
-
+            Console.WriteLine("\nСодержимое локального Backup:");
+            PrintFileSystem(backupRoot, 0);
 
             Console.ReadKey();
+        }
+
+        static void ListCloudContents(IFileSystem fs, string path, int indent)
+        {
+            var items = fs.ListItems(path);
+            foreach (var item in items)
+            {
+                string fullPath = path.EndsWith("/") ? path + item : path + "/" + item;
+                Console.WriteLine(new string(' ', indent * 2) + (fs.IsDirectory(fullPath) ? "[DIR] " : "[FILE] ") + item);
+                if (fs.IsDirectory(fullPath))
+                    ListCloudContents(fs, fullPath, indent + 1);
+            }
+        }
+
+        static void PrintFileSystem(Folder folder, int indent)
+        {
+            Console.WriteLine(new string(' ', indent * 2) + "[DIR] " + folder.Name);
+            foreach (var child in folder.Children)
+            {
+                if (child is File file)
+                    Console.WriteLine(new string(' ', (indent + 1) * 2) + "[FILE] " + file.Name + $" ({file.Size} bytes)");
+                else if (child is Folder subFolder)
+                    PrintFileSystem(subFolder, indent + 1);
+            }
         }
     }
 }
